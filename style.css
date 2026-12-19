@@ -39,6 +39,15 @@ h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: v
 .sub { margin: 0 0 12px; }
 .note { font-size: 13px; }
 .credit { font-size: 11px; margin-top: 24px; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chips button { padding: 5px 9px; font-size: 13px; }
+.chips button.active { background: var(--text); color: var(--bg); font-weight: 700; }
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.wide td, .wide th { padding: 4px 5px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); font-size: 13px; }
+.wide th { color: var(--dim); font-weight: 600; font-size: 11px; }
+.wide .l { text-align: left; position: sticky; left: 0; background: var(--bg); }
+.wide .total td { font-weight: 700; color: var(--gold); }
+tr[data-team] { cursor: pointer; }
 code { font-size: 12px; }
 
 button.big { display: block; width: 100%; background: var(--gold); color: #222; border: 0; font-size: 18px; font-weight: 700; padding: 12px; }

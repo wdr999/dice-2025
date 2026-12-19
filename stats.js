@@ -53,7 +53,9 @@
     });
     var list = teams.map(function (t) { return table[t]; });
     var pct = function (t) { return t.W + t.L ? t.W / (t.W + t.L) : 0; };
-    list.sort(function (a, b) { return pct(b) - pct(a) || (b.W - b.L) - (a.W - a.L) || a.team.localeCompare(b.team); });
+    var rpg = function (t) { return t.W + t.L ? t.RS / (t.W + t.L) : 0; };
+    // the report's order: wins less losses, then runs a game
+    list.sort(function (a, b) { return (b.W - b.L) - (a.W - a.L) || rpg(b) - rpg(a); });
     var lead = Math.max.apply(null, list.map(function (t) { return t.W - t.L; }));
     list.forEach(function (t) { t.PCT = pct(t); t.GB = (lead - (t.W - t.L)) / 2; });
     return list;
@@ -246,13 +248,130 @@
     return out;
   }
 
+  var HIT_HEADERS = ['G', 'AB', 'R', 'H', '2B', '3B', 'HR', 'RBI', 'BB', 'SO', 'SB', 'BA', 'OBP', 'SLG', 'OPS', 'OPS+', 'RP'];
+  var PITCH_HEADERS = ['G', 'W', 'L', 'ShO', 'IP', 'ER', 'ERA', 'ERA+', 'K', 'H', 'BB', 'HR', 'WHIP', 'K/9', 'RS/G'];
+  var HIT_COUNTS = ['AB', 'R', 'H', '2B', '3B', 'HR', 'RBI', 'BB', 'HBP', 'SO', 'SB'];
+  var PITCH_COUNTS = ['G', 'W', 'L', 'SHO', 'IP', 'ER', 'K', 'RS', 'H', 'BB', 'HR'];
+
+  function obpSlg(s) {
+    var onBase = s.AB + s.BB + s.HBP;
+    return {
+      obp: onBase ? (s.H + s.BB + s.HBP) / onBase : null,
+      slg: s.AB ? (s.H + s['2B'] + 2 * s['3B'] + 3 * s.HR) / s.AB : null
+    };
+  }
+
+  function ratio(a, b) { return b ? a / b : null; }
+  function two(x) { return x === null ? '-' : round(x, 2).toFixed(2); }
+
+  function hitCells(s, league) {
+    var r = obpSlg(s);
+    var plus = league.obp && league.slg
+      ? Math.floor(((r.obp || 0) / league.obp + (r.slg || 0) / league.slg) / 2 * 100 + 0.5) : '-';
+    return [s.G, s.AB, s.R, s.H, s['2B'], s['3B'], s.HR, s.RBI, s.BB, s.SO, s.SB,
+      avg(s.H, s.AB), avg(r.obp || 0, 1), avg(r.slg || 0, 1), avg((r.obp || 0) + (r.slg || 0), 1), plus,
+      s.R + s.RBI - s.HR];
+  }
+
+  function pitchCells(s, league) {
+    var earned = ratio(s.ER * 9, s.IP);
+    var plus = earned && league.era ? Math.floor(league.era / earned * 100 + 0.5) : '-';
+    return [s.G, s.W, s.L, s.SHO, round(s.IP, 1).toFixed(1), s.ER.toFixed(0), two(earned), plus, s.K, s.H, s.BB, s.HR,
+      two(ratio(s.H + s.BB, s.IP)), two(ratio(s.K * 9, s.IP)), two(ratio(s.RS, s.G))];
+  }
+
+  function sum(list, keys) {
+    var total = {};
+    keys.forEach(function (k) { total[k] = list.reduce(function (n, x) { return n + x[k]; }, 0); });
+    return total;
+  }
+
+  function compareKeys(a, b) {
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] < b[i]) return -1;
+      if (a[i] > b[i]) return 1;
+    }
+    return 0;
+  }
+
+  /* Every team's players and totals, teams in standings order. names: {id: name}. */
+  function teamStats(finished, teams, names) {
+    var hit = {}, pit = {}, hitters = [], pitchers = [], games = {};
+    finished.forEach(function (game) {
+      var lineups = lineupTotals(game);
+      [game.away, game.home].forEach(function (t) { games[t] = (games[t] || 0) + 1; });
+      game.rows.forEach(function (row) {
+        if (row.pos === 'SP') {
+          var p = pit[row.id];
+          if (!p) {
+            p = pit[row.id] = { id: row.id, team: row.team };
+            PITCH_COUNTS.forEach(function (k) { p[k] = 0; });
+            pitchers.push(p);
+          }
+          var against = lineups[opponent(game, row.team)] || NONE;
+          p.G++;
+          p.RS += (lineups[row.team] || NONE).R;
+          p.IP += row.ip || 0;
+          p.ER += row.er || 0;
+          if (row.dec === 'w') p.W++; else if (row.dec === 'l') p.L++;
+          p.K += against.SO;
+          if (against.R === 0) p.SHO++;
+          ['H', 'BB', 'HR'].forEach(function (k) { p[k] += against[k]; });
+          return;
+        }
+        var b = hit[row.id];
+        if (!b) {
+          b = hit[row.id] = { id: row.id, team: row.team, G: 0 };
+          HIT_COUNTS.forEach(function (k) { b[k] = 0; });
+          hitters.push(b);
+        }
+        var s = parseLog(row.log);
+        b.G++;
+        HIT_COUNTS.forEach(function (k) { b[k] += s[k]; });
+      });
+    });
+
+    var all = obpSlg(sum(hitters, HIT_COUNTS));
+    var allArms = sum(pitchers, ['ER', 'IP']);
+    var league = { obp: all.obp, slg: all.slg, era: ratio(allArms.ER * 9, allArms.IP) };
+    var teamGames = teams.length ? 2 * finished.length / teams.length : 0;
+    var minAB = 2.6 * teamGames, minIP = teamGames;
+
+    return {
+      hitHeaders: HIT_HEADERS, pitchHeaders: PITCH_HEADERS,
+      teams: standings(teams, finished).map(function (record) {
+        var team = record.team;
+        var mine = function (x) { return x.team === team; };
+        var bats = hitters.filter(mine), arms = pitchers.filter(mine);
+        // players who qualify for the leaders come first, then by average or ERA
+        bats.sort(function (a, b) {
+          var key = function (x) { return [x.AB < minAB ? 1 : 0, x.AB ? -x.H / x.AB : 1, -x.AB, names[x.id]]; };
+          return compareKeys(key(a), key(b));
+        });
+        arms.sort(function (a, b) {
+          var key = function (x) { return [x.IP < minIP ? 1 : 0, x.IP ? x.ER * 9 / x.IP : Infinity, -x.IP, names[x.id]]; };
+          return compareKeys(key(a), key(b));
+        });
+        var batTotal = sum(bats, HIT_COUNTS);
+        batTotal.G = games[team] || 0;
+        return {
+          team: team, W: record.W, L: record.L,
+          hitting: bats.map(function (x) { return { id: x.id, cells: hitCells(x, league) }; }),
+          hitTotal: hitCells(batTotal, league),
+          pitching: arms.map(function (x) { return { id: x.id, cells: pitchCells(x, league) }; }),
+          pitchTotal: pitchCells(sum(arms, PITCH_COUNTS), league)
+        };
+      })
+    };
+  }
+
   function innings(ip) {
     var outs = Math.round(ip * 3);
     return Math.floor(outs / 3) + '.' + (outs % 3);
   }
 
   var api = { parseLog: parseLog, summary: summary, standings: standings, totals: totals,
-              leaders: leaders, gameHighs: gameHighs, avg: avg, era: era, innings: innings };
+              leaders: leaders, gameHighs: gameHighs, teamStats: teamStats, avg: avg, era: era, innings: innings };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Stats = api;
 })(this);

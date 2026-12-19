@@ -7,7 +7,7 @@
   var UNDO = KEY + '-before-reset';
   var app = document.getElementById('app');
   var sheet = document.getElementById('sheet');
-  var view = { name: 'home', tab: 'games', num: null };
+  var view = { name: 'home', tab: 'games', num: null, team: null };
   var rolling = false;
   var saved = load();
 
@@ -102,11 +102,12 @@
         '<small>' + esc(DATA.names[g.away]) + ' at ' + esc(DATA.names[g.home]) + '</small></button>';
     }
     html += '<nav>' + tab('games', 'Schedule') + tab('standings', 'Standings') + tab('leaders', 'Leaders') +
-      tab('highs', 'Game Highs') + tab('save', 'Save') + '</nav>';
+      tab('highs', 'Game Highs') + tab('teams', 'Team Stats') + tab('save', 'Save') + '</nav>';
     if (view.tab === 'games') html += schedule();
     else if (view.tab === 'standings') html += standings();
     else if (view.tab === 'leaders') html += leadersPage();
     else if (view.tab === 'highs') html += highsPage();
+    else if (view.tab === 'teams') html += teamsPage();
     else html += savePage();
     return html;
   }
@@ -204,6 +205,46 @@
       table('Walks allowed', all.pitcherBB) +
       table('One-hitters and no-hitters (hits)', all.fewHits) +
       '<p class="note">Extra-inning games count only for grand slams and cycles. Tap a line to see that box score.</p>';
+  }
+
+  function teamsPage() {
+    var names = {};
+    Object.keys(DATA.batting).forEach(function (id) { names[id] = DATA.batting[id].name; });
+    Object.keys(DATA.pitching).forEach(function (id) { names[id] = DATA.pitching[id].name; });
+    var stats = Stats.teamStats(finished(), DATA.teams, names);
+    var html = '<div class="chips">' + [null].concat(DATA.teams.slice().sort()).map(function (t) {
+      return '<button data-team="' + (t || '') + '"' + (view.team === t ? ' class="active"' : '') + '>' + (t || 'All teams') + '</button>';
+    }).join('') + '</div>';
+
+    function table(first, headers, rows) {
+      return '<div class="scroll"><table class="wide"><tr><th class="l">' + first + '</th>' +
+        headers.map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr>' + rows.map(function (r) {
+          return '<tr' + (r.attr || '') + '><td class="l">' + r.name + '</td>' +
+            r.cells.map(function (c) { return '<td>' + c + '</td>'; }).join('') + '</tr>';
+        }).join('') + '</table></div>';
+    }
+
+    if (!view.team) {
+      var line = function (key) {
+        return stats.teams.map(function (t) { return { name: t.team, attr: ' data-team="' + t.team + '"', cells: t[key] }; });
+      };
+      return html + '<h3>Team batting</h3>' + table('Team', stats.hitHeaders, line('hitTotal')) +
+        '<h3>Team pitching</h3>' + table('Team', stats.pitchHeaders, line('pitchTotal')) +
+        '<p class="note">Teams are in standings order. Slide a table sideways for more. Tap a team to see its players.</p>';
+    }
+
+    var t = stats.teams.filter(function (x) { return x.team === view.team; })[0];
+    var place = stats.teams.indexOf(t) + 1;
+    html += '<h2>' + esc(DATA.names[t.team]) + ' <small>' + t.W + '-' + t.L + ' &middot; place ' + place + '</small></h2>';
+    if (!t.hitting.length) return html + '<p class="note">No games played yet.</p>';
+    function players(list, kind, total) {
+      return list.map(function (p) {
+        return { name: esc(names[p.id]), attr: ' data-card="' + kind + ':' + p.id + '"', cells: p.cells };
+      }).concat({ name: 'Team', attr: ' class="total"', cells: total });
+    }
+    return html + '<h3>Hitting</h3>' + table('Player', stats.hitHeaders, players(t.hitting, 'bat', t.hitTotal)) +
+      '<h3>Pitching</h3>' + table('Player', stats.pitchHeaders, players(t.pitching, 'pit', t.pitchTotal)) +
+      '<p class="note">Slide a table sideways for more. Tap a player to see the card.</p>';
   }
 
   function savePage() {
@@ -587,7 +628,7 @@
   }
 
   document.addEventListener('click', function (event) {
-    var el = event.target.closest('[data-do],[data-act],[data-open],[data-tab],[data-card]');
+    var el = event.target.closest('[data-do],[data-act],[data-open],[data-tab],[data-card],[data-team]');
     if (event.target === sheet) { sheet.hidden = true; return; }
     if (!el) return;
     var what = el.getAttribute('data-do');
@@ -596,6 +637,7 @@
     if (rolling) return;
     if (el.hasAttribute('data-open')) return open(Number(el.getAttribute('data-open')));
     if (el.hasAttribute('data-tab')) { view.tab = el.getAttribute('data-tab'); return render(); }
+    if (el.hasAttribute('data-team')) { view.team = el.getAttribute('data-team') || null; return render(); }
     if (el.hasAttribute('data-card')) return showCard(el.getAttribute('data-card'));
     if (what === 'home') return goHome();
     if (what === 'play') { current = Game.create(DATA, view.num); render(); window.scrollTo(0, 0); return; }
