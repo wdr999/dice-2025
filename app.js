@@ -431,16 +431,22 @@
       var bs = t.batting[batter.id] || { H: 0, AB: 0, HR: 0, RBI: 0 };
       var ps = t.pitching[pitcher.id];
       var today = Stats.parseLog(batter.log);
+      // the pitcher's record and ERA with today's earned runs and outs counted in
+      var ip = (ps ? ps.IP : 0) + pitcher.s.outs / 3;
+      var er = (ps ? ps.ER : 0) + pitcher.s.ER + G.earned().length;
+      var line = (ps ? ps.W + '-' + ps.L : '0-0') + (ip ? ', ' + Stats.era(er, ip) + ' ERA' : '');
+      // one colour for the visitors and one for the home team, so the boxes swap each half inning
+      var batSide = G.half ? 'home' : 'away', pitSide = G.half ? 'away' : 'home';
       html += '<div class="situation">' + diamond(G) +
         '<div class="count"><div class="inning">' + (G.half ? '&#9660;' : '&#9650;') + ' ' + G.inning + '</div>' +
         '<div class="outs">' + [0, 1].map(function (i) { return '<i' + (G.outs > i ? ' class="on"' : '') + '></i>'; }).join('') +
         '<span>' + G.outs + ' out</span></div></div></div>';
       html += '<div class="matchup">' +
-        '<button data-card="bat:' + batter.id + '"><small>At bat &middot; ' + batter.pos + ' &middot; ' + G.bat().team + '</small>' +
+        '<button class="' + batSide + '" data-card="bat:' + batter.id + '"><small>At bat &middot; ' + batter.pos + ' &middot; ' + G.bat().team + '</small>' +
         '<b>' + esc(batter.card.name) + fastMark(batter.card) + '</b><span>' + today.H + ' for ' + today.AB + ' today &middot; ' +
         Stats.avg((bs.H || 0) + today.H, (bs.AB || 0) + today.AB) + ', ' + ((bs.HR || 0) + today.HR) + ' HR</span></button>' +
-        '<button data-card="pit:' + pitcher.id + '"><small>Pitching &middot; ' + G.fld().team + '</small><b>' + esc(pitcher.card.name) +
-        '</b><span>' + (ps ? ps.W + '-' + ps.L + ', ' + Stats.era(ps.ER, ps.IP) : '0-0') + ' &middot; ' + pitcher.s.SO + ' SO today</span></button></div>';
+        '<button class="' + pitSide + '" data-card="pit:' + pitcher.id + '"><small>Pitching &middot; ' + G.fld().team + '</small><b>' + esc(pitcher.card.name) +
+        '</b><span>' + line + ' &middot; ' + pitcher.s.SO + ' SO today</span></button></div>';
     }
     html += '<div id="roll">' + rollHtml(G.last) + '</div>';
     html += '<div class="bar">' + buttons(G) + '</div>';

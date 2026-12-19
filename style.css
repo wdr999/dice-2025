@@ -104,6 +104,10 @@ tr[data-open], tr[data-card] { cursor: pointer; }
 .matchup b { display: block; font-size: 15px; }
 .matchup span { font-size: 12px; color: var(--dim); }
 .matchup b span { font-size: 12px; color: #6fdc8c; }
+.matchup button.away { background: #1d4f86; border-color: #5b93cf; }
+.matchup button.home { background: #7a2e2e; border-color: #c76a6a; }
+.matchup .away small, .matchup .away span, .matchup .home small, .matchup .home span { color: #e4e4e4; }
+.matchup .away b span, .matchup .home b span { color: #8ef0a8; }
 
 #roll { text-align: center; min-height: 176px; padding-top: 10px; }
 #roll p { margin: 3px 0; }
