@@ -367,13 +367,74 @@
     };
   }
 
+  /* Everything added up over the whole tournament. "Per game" is for one team in one game.
+     Returns {games, batting: {rates, counts}, pitching: {rates, counts}, results}; each
+     rate is [label, text] and each count is [label, total, per game]. */
+  function league(finished) {
+    var bat = {}, sac = 0, sf = 0, dp = 0, ip = 0, er = 0;
+    var shutouts = 0, oneRun = 0, extra = 0, homeWins = 0;
+    HIT_COUNTS.concat('PA', 'E').forEach(function (k) { bat[k] = 0; });
+    finished.forEach(function (game) {
+      var long = false;
+      game.rows.forEach(function (row) {
+        if (row.pos === 'SP') {
+          ip += row.ip || 0;
+          er += row.er || 0;
+          if (row.ip > 9) long = true;
+          return;
+        }
+        var s = parseLog(row.log), log = row.log || '';
+        Object.keys(bat).forEach(function (k) { bat[k] += s[k]; });
+        sac += count(log, 'a');
+        sf += log.split('ab').length - 1;          // a sacrifice that drove in a run
+        dp += count(log, 'dt');
+      });
+      var t = summary(game.rows, game.away, game.home);
+      var away = t[game.away].R, home = t[game.home].R;
+      shutouts += (away === 0 ? 1 : 0) + (home === 0 ? 1 : 0);
+      if (Math.abs(away - home) === 1) oneRun++;
+      if (home > away) homeWins++;
+      if (long) extra++;
+    });
+
+    var games = finished.length, sides = 2 * games;
+    var per = function (n) { return two(ratio(n, sides)); };
+    var line = function (label, n) { return [label, n, per(n)]; };
+    var rate = obpSlg(bat), ba = ratio(bat.H, bat.AB) || 0, obp = rate.obp || 0, slg = rate.slg || 0;
+    var share = function (n) { return bat.PA ? round(100 * n / bat.PA, 1).toFixed(1) + '%' : '-'; };
+    var nine = function (n) { return two(ratio(9 * n, ip)); };
+
+    return {
+      games: games,
+      batting: {
+        rates: [['BA', avg(bat.H, bat.AB)], ['OBP', avg(obp, 1)], ['SLG', avg(slg, 1)], ['OPS', avg(obp + slg, 1)],
+          ['ISO', avg(slg - ba, 1)], ['BABIP', avg(bat.H - bat.HR, bat.AB - bat.SO - bat.HR + sf)],
+          ['HR %', share(bat.HR)], ['BB %', share(bat.BB)], ['SO %', share(bat.SO)]],
+        counts: [line('Runs', bat.R), line('Plate appearances', bat.PA), line('At bats', bat.AB), line('Hits', bat.H),
+          line('Singles', bat.H - bat['2B'] - bat['3B'] - bat.HR), line('Doubles', bat['2B']), line('Triples', bat['3B']),
+          line('Home runs', bat.HR), line('Runs batted in', bat.RBI), line('Walks', bat.BB), line('Hit by pitch', bat.HBP),
+          line('Strikeouts', bat.SO), line('Stolen bases', bat.SB), line('Sacrifices', sac), line('Double plays', dp)]
+      },
+      pitching: {
+        rates: [['ERA', era(er, ip)], ['RA/9', nine(bat.R)], ['WHIP', two(ratio(bat.H + bat.BB, ip))],
+          ['H/9', nine(bat.H)], ['HR/9', nine(bat.HR)], ['BB/9', nine(bat.BB)], ['K/9', nine(bat.SO)],
+          ['K/BB', two(ratio(bat.SO, bat.BB))]],
+        counts: [['Innings pitched', innings(ip), per(ip)], line('Earned runs', er), line('Unearned runs', bat.R - er),
+          line('Errors', bat.E), line('Shutouts', shutouts)]
+      },
+      results: games ? [['Home team record', homeWins + '-' + (games - homeWins)],
+        ['Runs per game, both teams', two(ratio(bat.R, games))],
+        ['One-run games', oneRun], ['Extra-inning games', extra]] : []
+    };
+  }
+
   function innings(ip) {
     var outs = Math.round(ip * 3);
     return Math.floor(outs / 3) + '.' + (outs % 3);
   }
 
   var api = { parseLog: parseLog, summary: summary, standings: standings, totals: totals,
-              leaders: leaders, gameHighs: gameHighs, teamStats: teamStats, avg: avg, era: era, innings: innings };
+              leaders: leaders, gameHighs: gameHighs, teamStats: teamStats, league: league, avg: avg, era: era, innings: innings };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Stats = api;
 })(this);

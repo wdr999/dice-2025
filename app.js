@@ -102,12 +102,13 @@
         '<small>' + esc(DATA.names[g.away]) + ' at ' + esc(DATA.names[g.home]) + '</small></button>';
     }
     html += '<nav>' + tab('games', 'Schedule') + tab('standings', 'Standings') + tab('leaders', 'Leaders') +
-      tab('highs', 'Game Highs') + tab('teams', 'Team Stats') + tab('save', 'Save') + '</nav>';
+      tab('highs', 'Game Highs') + tab('teams', 'Team Stats') + tab('league', 'League Stats') + tab('save', 'Save') + '</nav>';
     if (view.tab === 'games') html += schedule();
     else if (view.tab === 'standings') html += standings();
     else if (view.tab === 'leaders') html += leadersPage();
     else if (view.tab === 'highs') html += highsPage();
     else if (view.tab === 'teams') html += teamsPage();
+    else if (view.tab === 'league') html += leaguePage();
     else html += savePage();
     return html;
   }
@@ -245,6 +246,26 @@
     return html + '<h3>Hitting</h3>' + table('Player', stats.hitHeaders, players(t.hitting, 'bat', t.hitTotal)) +
       '<h3>Pitching</h3>' + table('Player', stats.pitchHeaders, players(t.pitching, 'pit', t.pitchTotal)) +
       '<p class="note">Slide a table sideways for more. Tap a player to see the card.</p>';
+  }
+
+  function leaguePage() {
+    var all = Stats.league(finished());
+    if (!all.games) return '<p class="note">No games played yet.</p>';
+    function rates(list) {
+      return '<div class="rates">' + list.map(function (r) { return '<div><small>' + r[0] + '</small><b>' + r[1] + '</b></div>'; }).join('') + '</div>';
+    }
+    function counts(list) {
+      return '<table class="box totals"><tr><th class="l"></th><th>Total</th><th>Per game</th></tr>' + list.map(function (r) {
+        return '<tr><td class="l">' + r[0] + '</td><td>' + r[1] + '</td><td>' + r[2] + '</td></tr>';
+      }).join('') + '</table>';
+    }
+    return '<p class="note">All nine teams together, ' + all.games + (all.games === 1 ? ' game' : ' games') +
+      '. &ldquo;Per game&rdquo; means for one team in one game.</p>' +
+      '<h3>Batting</h3>' + rates(all.batting.rates) + counts(all.batting.counts) +
+      '<h3>Pitching and fielding</h3>' + rates(all.pitching.rates) + counts(all.pitching.counts) +
+      '<h3>Games</h3><table class="box totals">' + all.results.map(function (r) {
+        return '<tr><td class="l">' + r[0] + '</td><td>' + r[1] + '</td></tr>';
+      }).join('') + '</table>';
   }
 
   function savePage() {

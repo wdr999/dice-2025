@@ -48,12 +48,17 @@ h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: v
 .wide .l { text-align: left; position: sticky; left: 0; background: var(--bg); }
 .wide .total td { font-weight: 700; color: var(--gold); }
 tr[data-team] { cursor: pointer; }
+.rates { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 8px; }
+.rates div { background: var(--panel); border-radius: 8px; padding: 5px 8px; text-align: center; }
+.rates small { display: block; color: var(--dim); font-size: 11px; }
+.rates b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.totals td:not(.l), .totals th:not(.l) { width: 70px; }
 code { font-size: 12px; }
 
 button.big { display: block; width: 100%; background: var(--gold); color: #222; border: 0; font-size: 18px; font-weight: 700; padding: 12px; }
 button.big small { display: block; font-weight: normal; font-size: 13px; }
 nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
-nav .tab { flex: 1 1 28%; }
+nav .tab { flex: 1 1 28%; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
 nav .tab.active { background: var(--text); color: var(--bg); font-weight: 700; }
 button.game { display: flex; width: 100%; gap: 10px; align-items: center; margin-bottom: 5px; text-align: left; }
 button.game .no { width: 22px; color: var(--dim); font-size: 13px; }
