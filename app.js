@@ -544,7 +544,7 @@
     var G = current, g = meta(view.num);
     var rows = Game.resultRows(G);
     // earned runs are charged when a half inning ends, so add this half's to the man pitching
-    var earned = Math.min(G.alt.scored.length, G.bat().line[G.bat().line.length - 1]);
+    var earned = G.earned().length;
     rows.forEach(function (r) {
       if (r.pos === 'SP' && r.team === G.fld().team) r.er += earned;
     });

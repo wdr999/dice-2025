@@ -122,7 +122,15 @@
       G.outs = 0;
       G.bases = [null, null, null];
       G.alt = { bases: [null, null, null], outs: 0, scored: [] };
+      G.placedScored = false;
       G.say((G.half ? 'Bottom' : 'Top') + ' of the ' + ordinal(G.inning) + ': ' + b.name, 'half');
+      if (G.inning > 9) {
+        // 2025 rule: the man just ahead of the leadoff batter starts on second
+        var man = b.lineup[(b.next + 8) % 9];
+        var runner = { batter: man, pitcher: fld().pitcher, fast: man.card.speed === 'F', placed: true };
+        G.bases[1] = G.alt.bases[1] = runner;
+        G.say(man.card.name + ' starts on second.', 'half');
+      }
     }
 
     function scoreRun(runner) {
@@ -132,6 +140,7 @@
       runner.batter.s.R += 1;
       runner.batter.log += 'r';
       runner.pitcher.s.R += 1;
+      if (runner.placed) G.placedScored = true;
       if (before === 0) { G.win = bat().pitcher; G.loss = runner.pitcher; }
       else if (before === -1) { G.win = G.loss = null; }
     }
@@ -155,10 +164,14 @@
       else alt.outs += 1;
     }
 
+    // the earned runs of this half inning so far; the placed runner's never is one
+    G.earned = function () {
+      var runs = bat().line[bat().line.length - 1] - (G.placedScored ? 1 : 0);
+      return G.alt.scored.filter(function (r) { return !r.placed; }).slice(0, runs);
+    };
+
     function chargeEarned() {
-      var b = bat();
-      var earned = G.alt.scored.slice(0, b.line[b.line.length - 1]);
-      earned.forEach(function (runner) { runner.pitcher.s.ER += 1; });
+      G.earned().forEach(function (runner) { runner.pitcher.s.ER += 1; });
     }
 
     function finish() {
@@ -216,6 +229,16 @@
       if (pos === 'P') return ' (' + fld().pitcher.card.name + ')';
       var man = fld().lineup.filter(function (b) { return b.pos === pos; })[0];
       return man ? ' (' + man.card.name + ')' : '';
+    }
+
+    // Official scoring: on a game-ending hit that is not a homer, the batter gets only
+    // as many bases as the man who scored the winning run advanced.
+    function walkOffHit(result, bases, scored) {
+      var hits = ['1B', '2B', '3B'];
+      var ends = G.half === 1 && G.inning >= 9 && bat().runs + scored.length > fld().runs;
+      if (!ends || hits.indexOf(result) < 0) return result;
+      var advanced = 3 - bases.indexOf(scored[scored.length - 1]);
+      return hits[Math.min(hits.indexOf(result) + 1, advanced) - 1];
     }
 
     function errorBy(card, die) {
@@ -310,7 +333,14 @@
       if (p.forceSwap) runner.pitcher = p.forceSwap.pitcher;
 
       var scored = trim(p.scored, result);
-      record(batter, pitcher, fielding, result, p, scored);
+      var credit = walkOffHit(result, basesBefore, scored);
+      if (credit !== result) {
+        var note = 'Walk-off: the ' + LABELS[result].toLowerCase() + ' counts as a ' + LABELS[credit].toLowerCase() + '.';
+        extra += ' (' + note + ')';
+        G.last.note = note;
+        G.last.label = LABELS[credit];
+      }
+      record(batter, pitcher, fielding, credit, p, scored);
       bat().next = (bat().next + 1) % 9;
       scored.forEach(scoreRun);
       if (result === 'HR') batter.log = batter.log.replace(/4(b*)r$/, '4r$1');
@@ -318,7 +348,7 @@
       pitcher.s.outs += p.outs;
       G.bases = p.bases.slice();
 
-      var text = describe(batter, result, p, scored, green);
+      var text = describe(batter, credit, p, scored, green);
       if (result === 'E') {
         var error = errorBy(pitcher.card, die);
         text = text.replace(' reaches on an error.',

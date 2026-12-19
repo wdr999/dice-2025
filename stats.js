@@ -343,6 +343,8 @@
         var team = record.team;
         var mine = function (x) { return x.team === team; };
         var bats = hitters.filter(mine), arms = pitchers.filter(mine);
+        // added up before sorting, in the report's order, so fractions of innings round alike
+        var armTotal = sum(arms, PITCH_COUNTS);
         // players who qualify for the leaders come first, then by average or ERA
         bats.sort(function (a, b) {
           var key = function (x) { return [x.AB < minAB ? 1 : 0, x.AB ? -x.H / x.AB : 1, -x.AB, names[x.id]]; };
@@ -359,7 +361,7 @@
           hitting: bats.map(function (x) { return { id: x.id, cells: hitCells(x, league) }; }),
           hitTotal: hitCells(batTotal, league),
           pitching: arms.map(function (x) { return { id: x.id, cells: pitchCells(x, league) }; }),
-          pitchTotal: pitchCells(sum(arms, PITCH_COUNTS), league)
+          pitchTotal: pitchCells(armTotal, league)
         };
       })
     };
