@@ -425,6 +425,7 @@
     var html = topBar(title, '<button data-do="restart">Restart</button>');
     html += lineScore(g, lines(G), sums(G), G.over ? null : { inning: G.inning });
     if (!G.over) {
+      html += '<button class="boxbtn" data-do="box">Box Score</button>';
       var batter = G.batter(), pitcher = G.fld().pitcher;
       var t = Stats.totals(finished());
       var bs = t.batting[batter.id] || { H: 0, AB: 0, HR: 0, RBI: 0 };
@@ -538,6 +539,22 @@
     }, 60);
   }
 
+  // the box score so far, over the game, so Close goes straight back to the next roll
+  function showBox() {
+    var G = current, g = meta(view.num);
+    var rows = Game.resultRows(G);
+    // earned runs are charged when a half inning ends, so add this half's to the man pitching
+    var earned = Math.min(G.alt.scored.length, G.bat().line[G.bat().line.length - 1]);
+    rows.forEach(function (r) {
+      if (r.pos === 'SP' && r.team === G.fld().team) r.er += earned;
+    });
+    sheet.innerHTML = '<div class="panel"><h3>Box score &middot; ' + (G.half ? 'bottom' : 'top') + ' of inning ' + G.inning + '</h3>' +
+      lineScore(g, lines(G), sums(G), { inning: G.inning }) + boxScore(g, rows, null, true) +
+      '<button class="plain" data-do="close">Back to the game</button></div>';
+    sheet.hidden = false;
+    sheet.scrollTop = 0;
+  }
+
   /* ------------------------------------------------------------ cards */
   function showCard(ref) {
     var parts = ref.split(':'), kind = parts[0], id = parts[1];
@@ -578,6 +595,7 @@
     sheet.innerHTML = '<div class="card ' + kind + '">' + head + '<table>' + list + '</table>' + side +
       '<p class="from">' + foot + '</p><button class="plain" data-do="close">Close</button></div>';
     sheet.hidden = false;
+    sheet.scrollTop = 0;
   }
 
   /* ------------------------------------------------------------ backup */
@@ -640,6 +658,7 @@
     if (el.hasAttribute('data-team')) { view.team = el.getAttribute('data-team') || null; return render(); }
     if (el.hasAttribute('data-card')) return showCard(el.getAttribute('data-card'));
     if (what === 'home') return goHome();
+    if (what === 'box') return showBox();
     if (what === 'play') { current = Game.create(DATA, view.num); render(); window.scrollTo(0, 0); return; }
     if (what === 'restart' && confirm('Throw away this game and start it over?')) {
       delete saved.live[view.num];
