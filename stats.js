@@ -1,0 +1,258 @@
+/* Standings, box scores and season totals, all worked from the scorebook rows
+   (the same letters as the DataEntry sheet). */
+(function (root) {
+  'use strict';
+
+  function count(log, chars) {
+    var n = 0;
+    for (var i = 0; i < log.length; i++) if (chars.indexOf(log[i]) >= 0) n++;
+    return n;
+  }
+
+  function parseLog(log) {
+    log = log || '';
+    return {
+      PA: count(log, 'o1234kedtfwah'), AB: count(log, 'o1234kedtf'), H: count(log, '1234'),
+      '2B': count(log, '2'), '3B': count(log, '3'), HR: count(log, '4'),
+      BB: count(log, 'w'), HBP: count(log, 'h'), SO: count(log, 'k'), E: count(log, 'e'),
+      SB: count(log, 's'), RBI: count(log, 'b'), R: count(log, 'r')
+    };
+  }
+
+  function add(total, more) {
+    Object.keys(more).forEach(function (k) { total[k] = (total[k] || 0) + more[k]; });
+    return total;
+  }
+
+  /* One finished game: team totals. E is the errors the team committed. */
+  function summary(rows, away, home) {
+    var teams = {};
+    [away, home].forEach(function (t) { teams[t] = { R: 0, H: 0, E: 0, dec: '' }; });
+    rows.forEach(function (row) {
+      var other = row.team === away ? home : away;
+      if (row.pos === 'SP') { teams[row.team].dec = row.dec; return; }
+      var s = parseLog(row.log);
+      teams[row.team].R += s.R;
+      teams[row.team].H += s.H;
+      teams[other].E += s.E;
+    });
+    return teams;
+  }
+
+  function standings(teams, finished) {
+    var table = {};
+    teams.forEach(function (t) { table[t] = { team: t, W: 0, L: 0, RS: 0, RA: 0 }; });
+    finished.forEach(function (game) {
+      var s = summary(game.rows, game.away, game.home);
+      [[game.away, game.home], [game.home, game.away]].forEach(function (pair) {
+        var t = table[pair[0]];
+        if (s[pair[0]].dec === 'w') t.W++; else t.L++;
+        t.RS += s[pair[0]].R;
+        t.RA += s[pair[1]].R;
+      });
+    });
+    var list = teams.map(function (t) { return table[t]; });
+    var pct = function (t) { return t.W + t.L ? t.W / (t.W + t.L) : 0; };
+    list.sort(function (a, b) { return pct(b) - pct(a) || (b.W - b.L) - (a.W - a.L) || a.team.localeCompare(b.team); });
+    var lead = Math.max.apply(null, list.map(function (t) { return t.W - t.L; }));
+    list.forEach(function (t) { t.PCT = pct(t); t.GB = (lead - (t.W - t.L)) / 2; });
+    return list;
+  }
+
+  function totals(finished) {
+    var batting = {}, pitching = {};
+    finished.forEach(function (game) {
+      game.rows.forEach(function (row) {
+        if (row.pos === 'SP') {
+          var p = pitching[row.id] || (pitching[row.id] = { W: 0, L: 0, IP: 0, ER: 0 });
+          if (row.dec === 'w') p.W++; else p.L++;
+          p.IP += row.ip || 0;
+          p.ER += row.er || 0;
+        } else {
+          add(batting[row.id] || (batting[row.id] = {}), parseLog(row.log));
+        }
+      });
+    });
+    return { batting: batting, pitching: pitching };
+  }
+
+  // rounds as the Python report does: an exact half goes to the even digit
+  function round(x, places) {
+    var half = x * Math.pow(2, places + 1);
+    if (half % 2 === 1) {
+      var k = Math.pow(10, places), low = Math.floor(x * k);
+      return (low % 2 ? low + 1 : low) / k;
+    }
+    return Number(x.toFixed(places));
+  }
+
+  function avg(h, ab) {
+    var text = round(ab ? h / ab : 0, 3).toFixed(3);
+    return text.charAt(0) === '0' ? text.slice(1) : text;
+  }
+
+  function era(er, ip) { return ip ? round(9 * er / ip, 2).toFixed(2) : '-'; }
+
+  var NONE = { R: 0, H: 0, HR: 0, BB: 0, SO: 0 };
+
+  function opponent(game, team) { return team === game.away ? game.home : game.away; }
+
+  /* What each lineup did in one game: {team: {R, H, HR, BB, SO}}. */
+  function lineupTotals(game) {
+    var out = {};
+    game.rows.forEach(function (row) {
+      if (row.pos === 'SP') return;
+      var s = parseLog(row.log);
+      var t = out[row.team] || (out[row.team] = { R: 0, H: 0, HR: 0, BB: 0, SO: 0 });
+      Object.keys(t).forEach(function (k) { t[k] += s[k]; });
+    });
+    return out;
+  }
+
+  function top(list, compare, n) { return list.slice().sort(compare).slice(0, n || 5); }
+
+  /* The leaders tables. finished is in schedule order; teams is how many there are.
+     Each entry is {id, team, value}. */
+  function leaders(finished, teams) {
+    var bat = {}, pit = {}, batters = [], pitchers = [], streaks = [], streakOf = {}, run = {};
+    finished.forEach(function (game) {
+      var lineups = lineupTotals(game);
+      game.rows.forEach(function (row) {
+        if (row.pos === 'SP') {
+          var p = pit[row.id];
+          if (!p) {
+            p = pit[row.id] = { id: row.id, team: row.team, W: 0, L: 0, IP: 0, ER: 0, K: 0, SHO: 0 };
+            pitchers.push(p);
+          }
+          var against = lineups[opponent(game, row.team)] || NONE;
+          if (row.dec === 'w') p.W++; else if (row.dec === 'l') p.L++;
+          p.IP += row.ip || 0;
+          p.ER += row.er || 0;
+          p.K += against.SO;
+          if (against.R === 0) p.SHO++;
+          return;
+        }
+        var b = bat[row.id];
+        if (!b) {
+          b = bat[row.id] = { id: row.id, team: row.team };
+          batters.push(b);
+        }
+        var s = parseLog(row.log);
+        add(b, s);
+        if (s.H) {
+          run[row.id] = (run[row.id] || 0) + 1;
+          var best = streakOf[row.id];
+          if (!best) {
+            best = streakOf[row.id] = { id: row.id, team: row.team, length: 0, active: false };
+            streaks.push(best);
+          }
+          if (run[row.id] >= best.length) { best.length = run[row.id]; best.active = true; }
+        } else {
+          run[row.id] = 0;
+          if (streakOf[row.id]) streakOf[row.id].active = false;
+        }
+      });
+    });
+
+    var teamGames = teams ? 2 * finished.length / teams : 0;
+    var minAB = 2.6 * teamGames, minIP = teamGames;
+    batters.forEach(function (b) {
+      var onBase = b.AB + b.BB + b.HBP;
+      b.BA = round(b.AB ? b.H / b.AB : 0, 3);
+      b.OPS = (onBase ? (b.H + b.BB + b.HBP) / onBase : 0) + (b.AB ? (b.H + b['2B'] + 2 * b['3B'] + 3 * b.HR) / b.AB : 0);
+      b.RP = b.R + b.RBI - b.HR;
+    });
+    pitchers.forEach(function (p) { p.ERA = round(p.IP ? p.ER * 9 / p.IP : 0, 2); });
+
+    function most(list, key) {
+      return top(list, function (a, b) { return b[key] - a[key]; })
+        .map(function (x) { return { id: x.id, team: x.team, value: x[key] }; });
+    }
+    var hitters = batters.filter(function (b) { return b.AB >= minAB; });
+    var arms = pitchers.filter(function (p) { return p.IP >= minIP; });
+    var shutouts = pitchers.filter(function (p) { return p.SHO; });
+
+    return {
+      minAB: minAB, minIP: minIP,
+      BA: most(hitters, 'BA'),
+      OPS: most(hitters, 'OPS'),
+      HR: most(batters, 'HR'),
+      RBI: most(batters, 'RBI'),
+      RP: most(batters, 'RP'),
+      SB: most(batters, 'SB'),
+      STREAK: top(streaks, function (a, b) { return b.length - a.length || b.active - a.active; })
+        .map(function (x) { return { id: x.id, team: x.team, value: x.length, active: x.active }; }),
+      ERA: top(arms, function (a, b) { return a.ERA - b.ERA; })
+        .map(function (x) { return { id: x.id, team: x.team, value: x.ERA }; }),
+      W: top(pitchers, function (a, b) { return b.W - a.W || a.L - b.L; })
+        .map(function (x) { return { id: x.id, team: x.team, value: x.W, losses: x.L }; }),
+      K: most(pitchers, 'K'),
+      SHO: top(shutouts, function (a, b) { return b.SHO - a.SHO || a.ERA - b.ERA; })
+        .map(function (x) { return { id: x.id, team: x.team, value: x.SHO }; })
+    };
+  }
+
+  /* Single-game bests. Extra-inning games count only for grand slams and cycles.
+     Each entry is {value, id (a player, or null for a team), team, opp, round, num}. */
+  function gameHighs(finished) {
+    var lists = {};
+    ['R', 'H', 'HR', 'slams', 'RBI', 'RP', 'cycles', 'batterSO', 'teamR', 'teamH',
+      'pitcherSO', 'pitcherHR', 'pitcherBB', 'fewHits'].forEach(function (k) { lists[k] = []; });
+
+    finished.forEach(function (game) {
+      var extra = game.rows.some(function (r) { return r.pos === 'SP' && r.ip > 9; });
+      var lineups = lineupTotals(game);
+      var teamsSeen = [];
+      function entry(list, value, id, team) {
+        lists[list].push({ value: value, id: id, team: team, opp: opponent(game, team), round: game.round, num: game.num });
+      }
+      game.rows.forEach(function (row) {
+        if (row.pos === 'SP') {
+          if (extra) return;
+          var against = lineups[opponent(game, row.team)] || NONE;
+          entry('pitcherSO', against.SO, row.id, row.team);
+          entry('pitcherHR', against.HR, row.id, row.team);
+          entry('pitcherBB', against.BB, row.id, row.team);
+          if (against.H <= 1) entry('fewHits', against.H, row.id, row.team);
+          return;
+        }
+        var s = parseLog(row.log), log = row.log || '';
+        var slams = log.split('4rbbbb').length - 1;
+        if (slams) entry('slams', slams, row.id, row.team);
+        if (/1/.test(log) && /2/.test(log) && /3/.test(log) && /4/.test(log)) entry('cycles', s.H, row.id, row.team);
+        if (extra) return;
+        if (teamsSeen.indexOf(row.team) < 0) teamsSeen.push(row.team);
+        entry('R', s.R, row.id, row.team);
+        entry('H', s.H, row.id, row.team);
+        entry('HR', s.HR, row.id, row.team);
+        entry('RBI', s.RBI, row.id, row.team);
+        entry('RP', s.R + s.RBI - s.HR, row.id, row.team);
+        entry('batterSO', s.SO, row.id, row.team);
+      });
+      teamsSeen.forEach(function (team) {
+        entry('teamR', lineups[team].R, null, team);
+        entry('teamH', lineups[team].H, null, team);
+      });
+    });
+
+    var out = {};
+    Object.keys(lists).forEach(function (k) {
+      var compare;
+      if (k === 'slams' || k === 'cycles') compare = function (a, b) { return b.round - a.round; };
+      else if (k === 'fewHits') compare = function (a, b) { return a.value - b.value || b.round - a.round; };
+      else compare = function (a, b) { return b.value - a.value || b.round - a.round; };
+      out[k] = top(lists[k], compare);
+    });
+    return out;
+  }
+
+  function innings(ip) {
+    var outs = Math.round(ip * 3);
+    return Math.floor(outs / 3) + '.' + (outs % 3);
+  }
+
+  var api = { parseLog: parseLog, summary: summary, standings: standings, totals: totals,
+              leaders: leaders, gameHighs: gameHighs, avg: avg, era: era, innings: innings };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.Stats = api;
+})(this);
