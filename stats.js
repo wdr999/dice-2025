@@ -416,7 +416,7 @@
           line('Strikeouts', bat.SO), line('Stolen bases', bat.SB), line('Sacrifices', sac), line('Double plays', dp)]
       },
       pitching: {
-        rates: [['ERA', era(er, ip)], ['RA/9', nine(bat.R)], ['WHIP', two(ratio(bat.H + bat.BB, ip))],
+        rates: [['ERA', era(er, ip)], ['RA/9', nine(bat.R)], ['ER/R', bat.R ? avg(er, bat.R) : '-'], ['WHIP', two(ratio(bat.H + bat.BB, ip))],
           ['H/9', nine(bat.H)], ['HR/9', nine(bat.HR)], ['BB/9', nine(bat.BB)], ['K/9', nine(bat.SO)],
           ['K/BB', two(ratio(bat.SO, bat.BB))]],
         counts: [['Innings pitched', innings(ip), per(ip)], line('Earned runs', er), line('Unearned runs', bat.R - er),
