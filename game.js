@@ -298,7 +298,8 @@
       play.scored.forEach(scoreRun);
       G.bases = play.bases.slice();
       var alt = G.alt;
-      if (alt.outs < 3) {
+      // official scoring: the inning on paper is replayed without passed balls
+      if (alt.outs < 3 && !passed) {
         var moved = Rules.wildPitch(alt.bases);
         alt.scored = alt.scored.concat(moved.scored);
         alt.bases = moved.bases.slice();
