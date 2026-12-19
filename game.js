@@ -31,6 +31,8 @@
     '3B': 'third baseman', SS: 'shortstop', LF: 'left fielder',
     CF: 'center fielder', RF: 'right fielder'
   };
+  // the position behind each word hitTo() gives
+  var SPOTS = { first: '1B', second: '2B', third: '3B', shortstop: 'SS', left: 'LF', center: 'CF', right: 'RF' };
   var BASE_WORDS = ['1st', '2nd', '3rd'];
   var SWITCH_NAMES = { HR: 'HR to 1B', '3B': '3B to 1B' };
   var ORDINAL = ['', '1st', '2nd', '3rd'];
@@ -209,12 +211,19 @@
       return scored;
     }
 
+    // " (Name)" of the man playing that position in the field
+    function fielder(pos) {
+      if (pos === 'P') return ' (' + fld().pitcher.card.name + ')';
+      var man = fld().lineup.filter(function (b) { return b.pos === pos; })[0];
+      return man ? ' (' + man.card.name + ')' : '';
+    }
+
     function errorBy(card, die) {
       var number = '' + die() + die();
       var row = card.errorTable.filter(function (x) {
         return x.chances && x.lo <= number && number <= x.hi;
       })[0];
-      return { dice: number, fielder: FIELDERS[row.pos] };
+      return { dice: number, fielder: FIELDERS[row.pos] + fielder(row.pos) };
     }
 
     /* ---------------------------------------------------- the plate appearance */
@@ -313,7 +322,7 @@
       if (result === 'E') {
         var error = errorBy(pitcher.card, die);
         text = text.replace(' reaches on an error.',
-          ' reaches on an error by the ' + error.fielder + ' (roll ' + error.dice + ').');
+          ' reaches on an error by the ' + error.fielder + ', roll ' + error.dice + '.');
       }
       G.last.text = text + extra;
       G.say(text + extra);
@@ -332,16 +341,17 @@
       var name = batter.card.name;
       var text = name + ' ' + NAMES[result] + '.';
       var where = hitTo(result, green);
+      var who = where ? fielder(SPOTS[where]) : '';
       if (where) {
         var toOutfield = ['FA', 'FH', 'FO'].indexOf(result) >= 0;
-        text = name + ' ' + NAMES[result] + ' to ' + where + (toOutfield ? ' field' : '') + '.';
+        text = name + ' ' + NAMES[result] + ' to ' + where + (toOutfield ? ' field' : '') + who + '.';
       }
-      if (result === 'GD' && p.outs === 2) text = name + ' grounds into a double play (' + where + ').';
+      if (result === 'GD' && p.outs === 2) text = name + ' grounds into a double play to ' + where + who + '.';
       if (result === 'FO' && p.outs === 2) {
-        text = name + ' flies out to ' + where + ' field and the runner is thrown out at home.';
+        text = name + ' flies out to ' + where + ' field' + who + ' and the runner is thrown out at home.';
       }
       if (p.forceSwap) {
-        text = name + ' grounds into a force (' + where + '). ' +
+        text = name + ' grounds into a force to ' + where + who + '. ' +
           p.forceSwap.batter.card.name + ' is forced out at second.';
       }
       text += scoredText(scored);

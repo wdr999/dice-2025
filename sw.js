@@ -1,7 +1,7 @@
 // Offline support. Network first, so an updated copy is picked up as soon as
 // there's a connection; the cache is the fallback when there isn't.
 var PREFIX = 'dice-2025-';
-var CACHE = PREFIX + 'v7';
+var CACHE = PREFIX + 'v8';
 var FILES = ['./', './index.html', './manifest.webmanifest', './style.css', './data.js', './rules.js',
   './game.js', './stats.js', './app.js', './icon-180.png', './icon-192.png', './icon-512.png'];
 
